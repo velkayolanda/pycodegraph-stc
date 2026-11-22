@@ -158,6 +158,7 @@ venv/
 ENV/
 env.bak/
 venv.bak/
+/history
 
 # Conda environments
 conda-meta/
@@ -225,3 +226,4 @@ __marimo__/
 # pycodegraph-stc specific
 .pycodegraph_cache/
 output/
+/history/

@@ -1,5 +1,8 @@
 """Command-line interface for pycodegraph."""
 
+import json
+import pathlib
+
 import click
 
 
@@ -68,6 +71,38 @@ def render(input_dir: str, format: str, diagram: str, entry: str | None,
         click.echo(f"Diagram written to {output}")
     else:
         click.echo("# Diagram would be output here")
+
+
+@main.command()
+@click.option(
+    "--out",
+    default="schema",
+    show_default=True,
+    type=click.Path(),
+    help="Output directory for JSON Schema files",
+)
+def schema(out: str) -> None:
+    """Export Pydantic JSON Schemas to the schema/ directory."""
+    from pycodegraph.model import Annotations, CallsFile, Project
+
+    out_path = pathlib.Path(out)
+    out_path.mkdir(parents=True, exist_ok=True)
+
+    exports = {
+        "structure.schema.json": Project,
+        "calls.schema.json": CallsFile,
+        "annotations.schema.json": Annotations,
+    }
+
+    for filename, model_cls in exports.items():
+        schema_dict = model_cls.model_json_schema()
+        (out_path / filename).write_text(
+            json.dumps(schema_dict, indent=2, ensure_ascii=False) + "\n",
+            encoding="utf-8",
+        )
+        click.echo(f"Wrote {out_path / filename}")
+
+    click.echo("Schema export complete.")
 
 
 if __name__ == "__main__":
