@@ -59,24 +59,85 @@ def analyze(src: str, out: str, verbose: bool) -> None:
 @main.command()
 @click.option("--input", "input_dir", required=True, type=click.Path(exists=True),
               help="Input directory containing JSON files")
-@click.option("--provider", type=click.Choice(["openai", "anthropic", "gemini", "ollama"]),
-              help="LLM provider")
+@click.option("--provider", type=click.Choice(["lmstudio", "openai", "anthropic", "gemini", "ollama"]),
+              default="lmstudio", help="LLM provider (default: lmstudio)")
 @click.option("--model", help="Model name")
+@click.option("--base-url", help="Base URL for LMStudio (default: http://localhost:1234)")
 @click.option("--lang", default="cs", help="Summary language (default: cs)")
 @click.option("--dry-run", is_flag=True, help="Show what would be processed without making API calls")
 @click.option("--no-cache", is_flag=True, help="Disable cache")
 @click.option("--refresh", is_flag=True, help="Refresh all cached entries")
 @click.option("--verbose", is_flag=True, help="Enable verbose logging")
-def annotate(input_dir: str, provider: str | None, model: str | None, lang: str,
-             dry_run: bool, no_cache: bool, refresh: bool, verbose: bool) -> None:
+def annotate(input_dir: str, provider: str, model: str | None, base_url: str | None,
+             lang: str, dry_run: bool, no_cache: bool, refresh: bool, verbose: bool) -> None:
     """Generate LLM summaries and create annotations.json."""
-    click.echo(f"Annotating code from {input_dir}...")
+    import logging
+
+    from pycodegraph.annotator.annotate import annotate_project
+    from pycodegraph.annotator.providers.lmstudio import LMStudioProvider
+
     if verbose:
-        click.echo(f"Provider: {provider}, Model: {model}, Language: {lang}")
+        logging.basicConfig(level=logging.DEBUG)
+        click.echo("Verbose mode enabled")
+    else:
+        logging.basicConfig(level=logging.INFO)
+
+    click.echo(f"Annotating code from {input_dir}...")
+
+    # Determine model name
+    if not model:
+        if provider == "lmstudio":
+            model = "local-model"
+        else:
+            click.secho("Error: --model is required for this provider", fg="red", err=True)
+            raise click.Abort()
+
+    click.echo(f"Provider: {provider}, Model: {model}, Language: {lang}")
+
     if dry_run:
-        click.echo("DRY RUN - no API calls will be made")
-    # TODO: Implement annotator
-    click.echo("Annotation complete")
+        click.echo("[DRY RUN] No API calls will be made")
+
+    # Initialize provider
+    try:
+        if provider == "lmstudio":
+            llm_provider = LMStudioProvider(
+                model=model,
+                base_url=base_url,
+            )
+        else:
+            click.secho(f"Error: Provider '{provider}' not yet implemented", fg="red", err=True)
+            click.echo("Currently supported: lmstudio")
+            raise click.Abort()
+
+        # Run annotation
+        input_path = pathlib.Path(input_dir)
+        annotations = annotate_project(
+            input_dir=input_path,
+            provider=llm_provider,
+            lang=lang,
+            use_cache=not no_cache,
+            refresh_cache=refresh,
+            dry_run=dry_run,
+        )
+
+        # Write annotations.json
+        if not dry_run:
+            output_file = input_path / "annotations.json"
+            output_file.write_text(
+                annotations.model_dump_json(indent=2) + "\n",
+                encoding="utf-8",
+            )
+            click.echo(f"[OK] Annotations complete: {len(annotations.entries)} entities")
+            click.echo(f"  Written to: {output_file}")
+        else:
+            click.echo(f"[DRY RUN] Would annotate {len(annotations.entries)} entities")
+
+    except Exception as e:
+        click.secho(f"Error during annotation: {e}", fg="red", err=True)
+        if verbose:
+            import traceback
+            traceback.print_exc()
+        raise click.Abort() from e
 
 
 @main.command()
