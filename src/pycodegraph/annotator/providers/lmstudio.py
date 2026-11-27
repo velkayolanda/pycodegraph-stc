@@ -91,8 +91,9 @@ class LMStudioProvider(LLMProvider):
             "model": self.model,
             "messages": messages,
             "temperature": self.temperature,
-            "max_tokens": 200,
-            "response_format": {"type": "json_object"},  # Request JSON output
+            "max_tokens": 500,  # Increased for models that generate reasoning content
+            # Note: LMStudio may not support response_format, so we omit it
+            # and rely on the prompt to request JSON format
         }
 
         try:
@@ -103,23 +104,35 @@ class LMStudioProvider(LLMProvider):
                 result = response.json()
 
                 # Extract the content from OpenAI-compatible response
-                content = result["choices"][0]["message"]["content"]
+                message = result["choices"][0]["message"]
+                content = message.get("content", "")
+
+                # Some models (like Qwen) may use reasoning_content instead
+                if not content and "reasoning_content" in message:
+                    content = message["reasoning_content"]
 
                 # Parse JSON response
+                # Try to extract JSON from the content (it might be embedded in text)
                 try:
+                    # First, try parsing the whole content as JSON
                     summary_data = json.loads(content)
                     if "summary" in summary_data:
                         return summary_data["summary"]
-                    else:
-                        logger.warning(
-                            f"Response missing 'summary' field: {summary_data}"
-                        )
-                        # Try to use the whole content if it's a string
-                        return content
                 except json.JSONDecodeError:
-                    logger.warning(f"Failed to parse JSON response: {content}")
-                    # Fallback: use content as-is if JSON parsing fails
-                    return content
+                    # If that fails, try to find JSON within the text
+                    import re
+                    json_match = re.search(r'\{["\']summary["\']\s*:\s*["\'](.+?)["\']\s*\}', content, re.DOTALL)
+                    if json_match:
+                        try:
+                            summary_data = json.loads(json_match.group(0))
+                            if "summary" in summary_data:
+                                return summary_data["summary"]
+                        except json.JSONDecodeError:
+                            pass
+
+                # If we still haven't found a summary, log and return the content
+                logger.warning(f"Could not extract JSON summary from response. Using raw content (truncated to 200 chars): {content[:200]}...")
+                return content[:200] if len(content) > 200 else content
 
         except httpx.HTTPStatusError as e:
             logger.error(f"HTTP error from LMStudio: {e.response.status_code}")
