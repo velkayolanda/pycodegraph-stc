@@ -1,0 +1,52 @@
+{
+  "$defs": {
+    "AnnotationEntry": {
+      "description": "LLM-generated summary for one entity.",
+      "properties": {
+        "summary": {
+          "title": "Summary",
+          "type": "string"
+        },
+        "hash": {
+          "title": "Hash",
+          "type": "string"
+        }
+      },
+      "required": [
+        "summary",
+        "hash"
+      ],
+      "title": "AnnotationEntry",
+      "type": "object"
+    }
+  },
+  "description": "Root model for annotations.json.",
+  "properties": {
+    "model": {
+      "title": "Model",
+      "type": "string"
+    },
+    "prompt_version": {
+      "title": "Prompt Version",
+      "type": "string"
+    },
+    "lang": {
+      "default": "cs",
+      "title": "Lang",
+      "type": "string"
+    },
+    "entries": {
+      "additionalProperties": {
+        "$ref": "#/$defs/AnnotationEntry"
+      },
+      "title": "Entries",
+      "type": "object"
+    }
+  },
+  "required": [
+    "model",
+    "prompt_version"
+  ],
+  "title": "Annotations",
+  "type": "object"
+}

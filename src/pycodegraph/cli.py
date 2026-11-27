@@ -19,11 +19,41 @@ def main() -> None:
 @click.option("--verbose", is_flag=True, help="Enable verbose logging")
 def analyze(src: str, out: str, verbose: bool) -> None:
     """Analyze Python code and generate structure.json and calls.json."""
-    click.echo(f"Analyzing {src}...")
+    import logging
+
+    from pycodegraph.analyzer.structure import analyze_structure
+
     if verbose:
+        logging.basicConfig(level=logging.DEBUG)
         click.echo("Verbose mode enabled")
-    # TODO: Implement analyzer
-    click.echo(f"Analysis complete. Output written to {out}")
+    else:
+        logging.basicConfig(level=logging.WARNING)
+
+    click.echo(f"Analyzing {src}...")
+
+    # Create output directory
+    out_path = pathlib.Path(out)
+    out_path.mkdir(parents=True, exist_ok=True)
+
+    # Analyze structure
+    try:
+        project = analyze_structure(src)
+
+        # Write structure.json
+        structure_file = out_path / "structure.json"
+        structure_file.write_text(
+            project.model_dump_json(indent=2, exclude_none=False) + "\n",
+            encoding="utf-8",
+        )
+        click.echo(f"[OK] Structure analysis complete: {len(project.modules)} modules")
+        click.echo(f"  Written to: {structure_file}")
+
+        # TODO: Generate calls.json
+        click.echo("[WARN] Call sequence analysis not yet implemented")
+
+    except Exception as e:
+        click.secho(f"Error during analysis: {e}", fg="red", err=True)
+        raise click.Abort() from e
 
 
 @main.command()

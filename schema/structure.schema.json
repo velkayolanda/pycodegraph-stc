@@ -1,0 +1,407 @@
+{
+  "$defs": {
+    "Arg": {
+      "description": "A single function/method parameter.",
+      "properties": {
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "type_hint": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Type Hint"
+        },
+        "default": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Default"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "title": "Arg",
+      "type": "object"
+    },
+    "Attribute": {
+      "description": "A class-level or instance attribute.",
+      "properties": {
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "type_hint": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Type Hint"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Value"
+        },
+        "line": {
+          "title": "Line",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "name",
+        "line"
+      ],
+      "title": "Attribute",
+      "type": "object"
+    },
+    "BaseRef": {
+      "description": "A reference to a base class.\n\nWhen the base can be resolved to a fully qualified id, ``resolved`` is True\nand ``resolved_id`` is set.  Otherwise only ``raw`` is populated and\n``resolved`` is False.",
+      "properties": {
+        "raw": {
+          "title": "Raw",
+          "type": "string"
+        },
+        "resolved_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Resolved Id"
+        },
+        "resolved": {
+          "default": true,
+          "title": "Resolved",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "raw"
+      ],
+      "title": "BaseRef",
+      "type": "object"
+    },
+    "ClassDef": {
+      "description": "A class definition.",
+      "properties": {
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "bases": {
+          "items": {
+            "$ref": "#/$defs/BaseRef"
+          },
+          "title": "Bases",
+          "type": "array"
+        },
+        "decorators": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Decorators",
+          "type": "array"
+        },
+        "class_attributes": {
+          "items": {
+            "$ref": "#/$defs/Attribute"
+          },
+          "title": "Class Attributes",
+          "type": "array"
+        },
+        "instance_attributes": {
+          "items": {
+            "$ref": "#/$defs/Attribute"
+          },
+          "title": "Instance Attributes",
+          "type": "array"
+        },
+        "methods": {
+          "items": {
+            "$ref": "#/$defs/FunctionDef"
+          },
+          "title": "Methods",
+          "type": "array"
+        },
+        "line": {
+          "title": "Line",
+          "type": "integer"
+        },
+        "end_line": {
+          "title": "End Line",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "name",
+        "id",
+        "line",
+        "end_line"
+      ],
+      "title": "ClassDef",
+      "type": "object"
+    },
+    "FunctionDef": {
+      "description": "A module-level function or a class method.",
+      "properties": {
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "args": {
+          "items": {
+            "$ref": "#/$defs/Arg"
+          },
+          "title": "Args",
+          "type": "array"
+        },
+        "return_type": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Return Type"
+        },
+        "decorators": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Decorators",
+          "type": "array"
+        },
+        "is_async": {
+          "default": false,
+          "title": "Is Async",
+          "type": "boolean"
+        },
+        "line": {
+          "title": "Line",
+          "type": "integer"
+        },
+        "end_line": {
+          "title": "End Line",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "name",
+        "id",
+        "line",
+        "end_line"
+      ],
+      "title": "FunctionDef",
+      "type": "object"
+    },
+    "GlobalVar": {
+      "description": "A module-level variable or constant.",
+      "properties": {
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "type_hint": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Type Hint"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Value"
+        },
+        "line": {
+          "title": "Line",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "name",
+        "id",
+        "line"
+      ],
+      "title": "GlobalVar",
+      "type": "object"
+    },
+    "Import": {
+      "description": "One imported name (one entry per name, not per statement).\n\nExamples\n--------\n``import os``               → module=\"os\",      name=None,   alias=None\n``import os as operating``  → module=\"os\",      name=None,   alias=\"operating\"\n``from os import path``     → module=\"os\",      name=\"path\", alias=None\n``from os import path as p``→ module=\"os\",      name=\"path\", alias=\"p\"\n``from . import utils``     → module=\"\",        name=\"utils\",is_relative=True, relative_level=1\n``from ..utils import h``   → module=\"utils\",   name=\"h\",    is_relative=True, relative_level=2",
+      "properties": {
+        "module": {
+          "title": "Module",
+          "type": "string"
+        },
+        "name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Name"
+        },
+        "alias": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Alias"
+        },
+        "is_relative": {
+          "default": false,
+          "title": "Is Relative",
+          "type": "boolean"
+        },
+        "relative_level": {
+          "default": 0,
+          "title": "Relative Level",
+          "type": "integer"
+        },
+        "line": {
+          "title": "Line",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "module",
+        "line"
+      ],
+      "title": "Import",
+      "type": "object"
+    },
+    "Module": {
+      "description": "One Python source file, identified by its dotted module name.",
+      "properties": {
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "file": {
+          "title": "File",
+          "type": "string"
+        },
+        "imports": {
+          "items": {
+            "$ref": "#/$defs/Import"
+          },
+          "title": "Imports",
+          "type": "array"
+        },
+        "globals": {
+          "items": {
+            "$ref": "#/$defs/GlobalVar"
+          },
+          "title": "Globals",
+          "type": "array"
+        },
+        "classes": {
+          "items": {
+            "$ref": "#/$defs/ClassDef"
+          },
+          "title": "Classes",
+          "type": "array"
+        },
+        "functions": {
+          "items": {
+            "$ref": "#/$defs/FunctionDef"
+          },
+          "title": "Functions",
+          "type": "array"
+        }
+      },
+      "required": [
+        "name",
+        "file"
+      ],
+      "title": "Module",
+      "type": "object"
+    }
+  },
+  "description": "Root model for structure.json.",
+  "properties": {
+    "root": {
+      "title": "Root",
+      "type": "string"
+    },
+    "modules": {
+      "items": {
+        "$ref": "#/$defs/Module"
+      },
+      "title": "Modules",
+      "type": "array"
+    }
+  },
+  "required": [
+    "root"
+  ],
+  "title": "Project",
+  "type": "object"
+}

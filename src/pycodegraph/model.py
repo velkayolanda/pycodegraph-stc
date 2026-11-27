@@ -1,9 +1,8 @@
 """Shared Pydantic models — source of truth for JSON schemas."""
 
-from enum import Enum
+from enum import StrEnum
 
 from pydantic import BaseModel, Field, RootModel
-
 
 # ---------------------------------------------------------------------------
 # Structure models  (structure.json)
@@ -121,7 +120,7 @@ class Project(BaseModel):
 # ---------------------------------------------------------------------------
 
 
-class TargetCategory(str, Enum):
+class TargetCategory(StrEnum):
     """Classification of a call target."""
 
     local_function = "local_function"

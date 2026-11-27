@@ -1,0 +1,153 @@
+{
+  "$defs": {
+    "Call": {
+      "description": "One call site inside a function or method.",
+      "properties": {
+        "step": {
+          "title": "Step",
+          "type": "integer"
+        },
+        "caller_id": {
+          "title": "Caller Id",
+          "type": "string"
+        },
+        "target": {
+          "title": "Target",
+          "type": "string"
+        },
+        "resolved_target": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Resolved Target"
+        },
+        "category": {
+          "$ref": "#/$defs/TargetCategory"
+        },
+        "line": {
+          "title": "Line",
+          "type": "integer"
+        },
+        "control_flow": {
+          "items": {
+            "$ref": "#/$defs/ControlFlowBlock"
+          },
+          "title": "Control Flow",
+          "type": "array"
+        },
+        "args_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Args Text"
+        }
+      },
+      "required": [
+        "step",
+        "caller_id",
+        "target",
+        "category",
+        "line"
+      ],
+      "title": "Call",
+      "type": "object"
+    },
+    "CallSequence": {
+      "description": "All calls that occur inside one function or method, in evaluation order.",
+      "properties": {
+        "function_id": {
+          "title": "Function Id",
+          "type": "string"
+        },
+        "calls": {
+          "items": {
+            "$ref": "#/$defs/Call"
+          },
+          "title": "Calls",
+          "type": "array"
+        }
+      },
+      "required": [
+        "function_id"
+      ],
+      "title": "CallSequence",
+      "type": "object"
+    },
+    "ControlFlowBlock": {
+      "description": "One frame of the control-flow stack enclosing a call.\n\n``block_id`` is unique within the function and lets the renderer group\ncalls that share a block into a single ``alt``/``loop``/``opt`` frame.",
+      "properties": {
+        "type": {
+          "title": "Type",
+          "type": "string"
+        },
+        "block_id": {
+          "title": "Block Id",
+          "type": "string"
+        },
+        "branch": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Branch"
+        },
+        "condition": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Condition"
+        }
+      },
+      "required": [
+        "type",
+        "block_id"
+      ],
+      "title": "ControlFlowBlock",
+      "type": "object"
+    },
+    "TargetCategory": {
+      "description": "Classification of a call target.",
+      "enum": [
+        "local_function",
+        "self_method",
+        "inherited_method",
+        "class_instantiation",
+        "imported_call",
+        "builtin",
+        "attribute_call",
+        "unresolved"
+      ],
+      "title": "TargetCategory",
+      "type": "string"
+    }
+  },
+  "description": "Root model for calls.json (top-level array).",
+  "items": {
+    "$ref": "#/$defs/CallSequence"
+  },
+  "title": "CallsFile",
+  "type": "array"
+}
