@@ -131,7 +131,10 @@ class LMStudioProvider(LLMProvider):
                             pass
 
                 # If we still haven't found a summary, log and return the content
-                logger.warning(f"Could not extract JSON summary from response. Using raw content (truncated to 200 chars): {content[:200]}...")
+                logger.warning(
+                    f"Could not extract JSON summary from response. "
+                    f"Using raw content (truncated to 200 chars): {content[:200]}..."
+                )
                 return content[:200] if len(content) > 200 else content
 
         except httpx.HTTPStatusError as e:

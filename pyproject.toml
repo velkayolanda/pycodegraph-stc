@@ -79,6 +79,7 @@ ignore = []
 
 [tool.ruff.lint.per-file-ignores]
 "__init__.py" = ["F401"]  # Allow unused imports in __init__.py
+"src/pycodegraph/analyzer/calls.py" = ["N815"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

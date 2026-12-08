@@ -3,11 +3,9 @@
 import json
 from pathlib import Path
 
-import pytest
-
 from pycodegraph.model import (
-    Annotations,
     AnnotationEntry,
+    Annotations,
     Arg,
     Attribute,
     BaseRef,

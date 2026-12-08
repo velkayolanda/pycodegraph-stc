@@ -21,6 +21,7 @@ def analyze(src: str, out: str, verbose: bool) -> None:
     """Analyze Python code and generate structure.json and calls.json."""
     import logging
 
+    from pycodegraph.analyzer.calls import analyze_calls
     from pycodegraph.analyzer.structure import analyze_structure
 
     if verbose:
@@ -48,8 +49,15 @@ def analyze(src: str, out: str, verbose: bool) -> None:
         click.echo(f"[OK] Structure analysis complete: {len(project.modules)} modules")
         click.echo(f"  Written to: {structure_file}")
 
-        # TODO: Generate calls.json
-        click.echo("[WARN] Call sequence analysis not yet implemented")
+        calls = analyze_calls(project)
+        calls_file = out_path / "calls.json"
+        calls_file.write_text(
+            calls.model_dump_json(indent=2, exclude_none=False) + "\n",
+            encoding="utf-8",
+        )
+        total_calls = sum(len(sequence.calls) for sequence in calls.root)
+        click.echo(f"[OK] Call analysis complete: {len(calls.root)} functions, {total_calls} calls")
+        click.echo(f"  Written to: {calls_file}")
 
     except Exception as e:
         click.secho(f"Error during analysis: {e}", fg="red", err=True)

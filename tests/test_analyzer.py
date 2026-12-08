@@ -1,11 +1,8 @@
 """Tests for the analyzer module."""
 
-import tempfile
-from pathlib import Path
 
-import pytest
 
-from pycodegraph.analyzer.discovery import ModuleInfo, discover_modules
+from pycodegraph.analyzer.discovery import discover_modules
 from pycodegraph.analyzer.structure import analyze_structure
 
 
