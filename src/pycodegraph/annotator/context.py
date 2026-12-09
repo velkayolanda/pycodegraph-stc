@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ast
+import textwrap
 from pathlib import Path
 
 from pycodegraph.model import ClassDef, FunctionDef, Module
@@ -47,9 +48,10 @@ def extract_docstring(source_code: str) -> str | None:
         Extracted docstring, or None if not found
     """
     try:
-        tree = ast.parse(source_code)
+        # Methods are indented inside their class, which ast.parse rejects
+        tree = ast.parse(textwrap.dedent(source_code))
         # Get the first statement if it's a string (docstring)
-        if tree.body and isinstance(tree.body[0], (ast.FunctionDef, ast.ClassDef)):
+        if tree.body and isinstance(tree.body[0], (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
             node = tree.body[0]
             docstring = ast.get_docstring(node)
             return docstring

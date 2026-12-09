@@ -181,10 +181,11 @@ def annotate_project(
     logger.info("Sorted entities for bottom-up processing")
 
     # Initialize cache
-    cache = AnnotationCache() if use_cache and not refresh_cache else None
+    cache = AnnotationCache() if use_cache else None
     if refresh_cache:
+        # Clear first; with the cache still enabled, fresh summaries are written back
         logger.info("Refresh mode: clearing cache")
-        AnnotationCache().clear()
+        (cache or AnnotationCache()).clear()
 
     # Initialize annotations
     annotations = Annotations(
