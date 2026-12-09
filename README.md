@@ -68,7 +68,7 @@ pycodegraph analyze --src ./my_project --out ./output
 
 # 2. Generate LLM summaries (requires API key)
 export LLM_API_KEY="your_api_key_here"
-pycodegraph annotate --input ./output --provider anthropic --model [LLM MODEL]
+pycodegraph annotate --input ./output --provider [LLM provider] --model [LLM MODEL]
 
 # 3. Render diagrams
 pycodegraph render --input ./output --diagram all
