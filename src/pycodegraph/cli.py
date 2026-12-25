@@ -4,6 +4,7 @@ import json
 import pathlib
 
 import click
+from dotenv import find_dotenv, load_dotenv
 
 from pycodegraph.renderer import EMITTERS
 from pycodegraph.renderer import render as render_diagrams
@@ -13,7 +14,8 @@ from pycodegraph.renderer import render as render_diagrams
 @click.version_option()
 def main() -> None:
     """pycodegraph - Static Python code analysis with LLM-generated summaries and diagram rendering."""
-    pass
+    # Search from the current directory upwards. Variables already set in the real environment win over .env.
+    load_dotenv(find_dotenv(usecwd=True), override=False)
 
 
 @main.command()
@@ -73,7 +75,7 @@ def analyze(src: str, out: str, verbose: bool) -> None:
 @click.option("--provider", type=click.Choice(["lmstudio", "openai", "anthropic", "gemini", "ollama"]),
               default="lmstudio", help="LLM provider (default: lmstudio)")
 @click.option("--model", help="Model name")
-@click.option("--base-url", help="Base URL for LMStudio (default: http://localhost:1234)")
+@click.option("--base-url", help="Base URL for LMStudio (default: http://localhost:1234) or Gemini")
 @click.option("--lang", default="cs", help="Summary language (default: cs)")
 @click.option("--dry-run", is_flag=True, help="Show what would be processed without making API calls")
 @click.option("--no-cache", is_flag=True, help="Disable cache")
@@ -85,6 +87,7 @@ def annotate(input_dir: str, provider: str, model: str | None, base_url: str | N
     import logging
 
     from pycodegraph.annotator.annotate import annotate_project
+    from pycodegraph.annotator.providers.gemini import GeminiProvider
     from pycodegraph.annotator.providers.lmstudio import LMStudioProvider
 
     if verbose:
@@ -99,6 +102,8 @@ def annotate(input_dir: str, provider: str, model: str | None, base_url: str | N
     if not model:
         if provider == "lmstudio":
             model = "local-model"
+        elif provider == "gemini":
+            model = "gemini-2.5-flash"
         else:
             click.secho("Error: --model is required for this provider", fg="red", err=True)
             raise click.Abort()
@@ -115,9 +120,14 @@ def annotate(input_dir: str, provider: str, model: str | None, base_url: str | N
                 model=model,
                 base_url=base_url,
             )
+        elif provider == "gemini":
+            llm_provider = GeminiProvider(
+                model=model,
+                base_url=base_url,
+            )
         else:
             click.secho(f"Error: Provider '{provider}' not yet implemented", fg="red", err=True)
-            click.echo("Currently supported: lmstudio")
+            click.echo("Currently supported: lmstudio, gemini")
             raise click.Abort()
 
         # Run annotation

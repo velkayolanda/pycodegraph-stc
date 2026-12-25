@@ -80,12 +80,14 @@ pycodegraph render --input ./output --diagram sequence --entry my_project.main.r
 
 ## Configuration
 
-Copy `.env` to `.env` and configure your LLM provider:
+API keys and endpoints can be set in a `.env` file. pycodegraph loads it automatically at startup, looking in the current directory and then its parent directories. Variables already set in your shell take priority over `.env`.
 
 ```bash
-cp .env .env
-# Edit .env with your API keys and preferences
+# .env
+GEMINI_API_KEY=your-key
 ```
+
+The provider and model are chosen with `--provider` and `--model`, not in `.env`. `.env` is gitignored.
 
 ## CLI Reference
 
@@ -217,9 +219,11 @@ pycodegraph annotate --input ./output --provider anthropic --model claude-3-5-so
 ### Google Gemini
 
 ```bash
-export GEMINI_API_KEY="..."
-pycodegraph annotate --input ./output --provider gemini --model gemini-1.5-pro
+export GEMINI_API_KEY="..."   # GOOGLE_API_KEY is also accepted
+pycodegraph annotate --input ./output --provider gemini --model gemini-2.5-flash
 ```
+
+`--model` is optional for Gemini (default: `gemini-2.5-flash`). The provider calls the Gemini REST API through `httpx`, so `pip install -e ".[gemini]"` only needs `httpx`. Use `--base-url` or `GEMINI_BASE_URL` to point at a different endpoint.
 
 ### Ollama (Local)
 

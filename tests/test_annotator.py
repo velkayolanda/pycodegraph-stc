@@ -1,6 +1,7 @@
 """Tests for the LLM annotator (annotations.json) and the LMStudio provider."""
 
 import json
+import os
 import textwrap
 from pathlib import Path
 
@@ -19,8 +20,9 @@ from pycodegraph.annotator.annotate import (
 from pycodegraph.annotator.cache import AnnotationCache
 from pycodegraph.annotator.context import build_signature, extract_docstring, get_entity_source
 from pycodegraph.annotator.prompt import PROMPT_VERSION, build_context, get_system_prompt
-from pycodegraph.annotator.providers import lmstudio
+from pycodegraph.annotator.providers import gemini, lmstudio
 from pycodegraph.annotator.providers.base import LLMProvider
+from pycodegraph.annotator.providers.gemini import GeminiProvider
 from pycodegraph.annotator.providers.lmstudio import LMStudioProvider
 from pycodegraph.cli import main
 from pycodegraph.model import Annotations, CallsFile
@@ -399,6 +401,62 @@ class TestAnnotateCli:
         assert result.exit_code != 0
         assert "not yet implemented" in result.output
 
+    def test_gemini_provider_is_selected(self, tmp_path, monkeypatch):
+        created: list[FakeProvider] = []
+
+        def factory(model: str, base_url: str | None = None) -> FakeProvider:
+            provider = FakeProvider(model=model)
+            created.append(provider)
+            return provider
+
+        monkeypatch.setattr(gemini, "GeminiProvider", factory)
+        out = make_project(tmp_path)
+        result = CliRunner().invoke(main, ["annotate", "--input", str(out), "--provider", "gemini"])
+        assert result.exit_code == 0, result.output
+        assert Annotations.model_validate_json((out / "annotations.json").read_text(encoding="utf-8")).model == (
+            "gemini-2.5-flash"
+        )
+        assert len(created) == 1
+
+    def test_gemini_without_api_key_fails_cleanly(self, tmp_path, monkeypatch):
+        monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+        monkeypatch.delenv("GOOGLE_API_KEY", raising=False)
+        out = make_project(tmp_path)
+        result = CliRunner().invoke(main, ["annotate", "--input", str(out), "--provider", "gemini"])
+        assert result.exit_code != 0
+        assert "GEMINI_API_KEY" in result.output
+
+    def test_api_key_is_loaded_from_dotenv(self, tmp_path, monkeypatch):
+        monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+        monkeypatch.delenv("GOOGLE_API_KEY", raising=False)
+        seen: dict[str, str | None] = {}
+
+        def factory(model: str, base_url: str | None = None) -> FakeProvider:
+            seen["key"] = os.environ.get("GEMINI_API_KEY")
+            return FakeProvider(model=model)
+
+        monkeypatch.setattr(gemini, "GeminiProvider", factory)
+        out = make_project(tmp_path)
+        (tmp_path / ".env").write_text("GEMINI_API_KEY=from-dotenv\n", encoding="utf-8")
+        result = CliRunner().invoke(main, ["annotate", "--input", str(out), "--provider", "gemini"])
+        assert result.exit_code == 0, result.output
+        assert seen["key"] == "from-dotenv"
+
+    def test_real_environment_wins_over_dotenv(self, tmp_path, monkeypatch):
+        monkeypatch.setenv("GEMINI_API_KEY", "from-shell")
+        seen: dict[str, str | None] = {}
+
+        def factory(model: str, base_url: str | None = None) -> FakeProvider:
+            seen["key"] = os.environ.get("GEMINI_API_KEY")
+            return FakeProvider(model=model)
+
+        monkeypatch.setattr(gemini, "GeminiProvider", factory)
+        out = make_project(tmp_path)
+        (tmp_path / ".env").write_text("GEMINI_API_KEY=from-dotenv\n", encoding="utf-8")
+        result = CliRunner().invoke(main, ["annotate", "--input", str(out), "--provider", "gemini"])
+        assert result.exit_code == 0, result.output
+        assert seen["key"] == "from-shell"
+
     def test_missing_structure_fails_cleanly(self, tmp_path, fake_lmstudio):
         empty = tmp_path / "empty"
         empty.mkdir()
@@ -500,3 +558,108 @@ class TestLMStudioProvider:
         monkeypatch.setattr(lmstudio, "httpx", None)
         with pytest.raises(ImportError, match="pip install httpx"):
             LMStudioProvider()
+
+
+def gemini_reply(text: str = "", **candidate) -> httpx.Response:
+    return httpx.Response(200, json={"candidates": [{"content": {"parts": [{"text": text}]}, **candidate}]})
+
+
+def serve_gemini(monkeypatch, handler) -> list[httpx.Request]:
+    """Like `serve`, but for the Gemini provider module."""
+    seen: list[httpx.Request] = []
+
+    def wrapped(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return handler(request)
+
+    transport = httpx.MockTransport(wrapped)
+    monkeypatch.setattr(gemini.httpx, "Client", lambda **kw: REAL_CLIENT(transport=transport, **kw))
+    return seen
+
+
+class TestGeminiProvider:
+    @pytest.fixture(autouse=True)
+    def api_key(self, monkeypatch):
+        monkeypatch.setenv("GEMINI_API_KEY", "test-key")
+        monkeypatch.delenv("GOOGLE_API_KEY", raising=False)
+        monkeypatch.delenv("GEMINI_BASE_URL", raising=False)
+
+    def test_request_shape(self, monkeypatch):
+        seen = serve_gemini(monkeypatch, lambda r: gemini_reply('{"summary": "Does X."}'))
+        provider = GeminiProvider(model="gemini-test", base_url="http://host:1/")
+        assert provider.generate_summary("SYSTEM", "CONTEXT") == "Does X."
+
+        request = seen[0]
+        assert request.method == "POST"
+        assert str(request.url) == "http://host:1/v1beta/models/gemini-test:generateContent"
+        assert request.headers["x-goog-api-key"] == "test-key"
+        assert "test-key" not in str(request.url)
+        body = json.loads(request.content)
+        assert body["systemInstruction"] == {"parts": [{"text": "SYSTEM"}]}
+        assert body["contents"] == [{"role": "user", "parts": [{"text": "CONTEXT"}]}]
+        assert body["generationConfig"]["temperature"] == 0.0
+        assert body["generationConfig"]["responseMimeType"] == "application/json"
+
+    def test_api_key_resolution(self, monkeypatch):
+        assert GeminiProvider().api_key == "test-key"
+        monkeypatch.delenv("GEMINI_API_KEY")
+        monkeypatch.setenv("GOOGLE_API_KEY", "google-key")
+        assert GeminiProvider().api_key == "google-key"
+        assert GeminiProvider(api_key="arg-key").api_key == "arg-key"
+
+    def test_missing_api_key(self, monkeypatch):
+        monkeypatch.delenv("GEMINI_API_KEY")
+        with pytest.raises(ValueError, match="GEMINI_API_KEY"):
+            GeminiProvider()
+
+    def test_base_url_from_environment(self, monkeypatch):
+        monkeypatch.setenv("GEMINI_BASE_URL", "http://env:9")
+        assert GeminiProvider(model="m").api_url == "http://env:9/v1beta/models/m:generateContent"
+
+    def test_thought_parts_are_skipped(self, monkeypatch):
+        parts = [{"text": "thinking...", "thought": True}, {"text": '{"summary": "Answer."}'}]
+        serve_gemini(monkeypatch, lambda r: httpx.Response(200, json={"candidates": [{"content": {"parts": parts}}]}))
+        assert GeminiProvider().generate_summary("p", "c") == "Answer."
+
+    def test_json_embedded_in_text(self, monkeypatch):
+        serve_gemini(monkeypatch, lambda r: gemini_reply('Sure! {"summary": "Embedded."} Done.'))
+        assert GeminiProvider().generate_summary("p", "c") == "Embedded."
+
+    def test_plain_text_fallback_is_truncated(self, monkeypatch):
+        serve_gemini(monkeypatch, lambda r: gemini_reply("x" * 500))
+        assert GeminiProvider().generate_summary("p", "c") == "x" * 200
+
+    def test_prompt_blocked(self, monkeypatch):
+        serve_gemini(monkeypatch, lambda r: httpx.Response(200, json={"promptFeedback": {"blockReason": "SAFETY"}}))
+        with pytest.raises(Exception, match="no answer: SAFETY"):
+            GeminiProvider().generate_summary("p", "c")
+
+    def test_empty_answer(self, monkeypatch):
+        serve_gemini(monkeypatch, lambda r: gemini_reply("", finishReason="MAX_TOKENS"))
+        with pytest.raises(Exception, match="empty answer .*MAX_TOKENS"):
+            GeminiProvider().generate_summary("p", "c")
+
+    def test_http_error(self, monkeypatch):
+        serve_gemini(monkeypatch, lambda r: httpx.Response(429, text="quota"))
+        with pytest.raises(Exception, match="Gemini API error: 429"):
+            GeminiProvider().generate_summary("p", "c")
+
+    def test_connection_error(self, monkeypatch):
+        def refuse(request: httpx.Request) -> httpx.Response:
+            raise httpx.ConnectError("refused")
+
+        serve_gemini(monkeypatch, refuse)
+        with pytest.raises(Exception, match="Failed to connect to Gemini"):
+            GeminiProvider().generate_summary("p", "c")
+
+    def test_retry_recovers_after_transient_failure(self, monkeypatch):
+        monkeypatch.setattr("time.sleep", lambda s: None)
+        responses = iter([httpx.Response(503), gemini_reply('{"summary": "Finally."}')])
+        seen = serve_gemini(monkeypatch, lambda r: next(responses))
+        assert GeminiProvider().generate_with_retry("p", "c") == "Finally."
+        assert len(seen) == 2
+
+    def test_missing_httpx_gives_install_hint(self, monkeypatch):
+        monkeypatch.setattr(gemini, "httpx", None)
+        with pytest.raises(ImportError, match="pip install httpx"):
+            GeminiProvider()
