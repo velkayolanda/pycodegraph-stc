@@ -2,7 +2,7 @@
 
 **Static Python code analysis with LLM-generated summaries and diagram rendering**
 
-Statická analýza Pythonu přes AST, LLM anotace a generování Mermaid/PlantUML diagramů tříd a sekvencí.
+Statická analýza Pythonu přes AST, LLM anotace a generování diagramů tříd a sekvencí v Mermaid a PlantUML.
 
 ## Purpose
 
@@ -11,7 +11,7 @@ Statická analýza Pythonu přes AST, LLM anotace a generování Mermaid/PlantUM
 1. Extract code structure into JSON (modules, classes, functions, imports, etc.)
 2. Extract call sequences into JSON (with control flow tracking)
 3. Generate LLM-powered summaries for code entities
-4. Render class and sequence diagrams in Mermaid (or PlantUML)
+4. Render class and sequence diagrams in Mermaid or PlantUML
 
 The tool consists of three strictly independent stages that communicate only via JSON files:
 
@@ -19,10 +19,11 @@ The tool consists of three strictly independent stages that communicate only via
 ┌─────────────┐       ┌─────────────┐       ┌─────────────┐
 │  Analyzer   │──────▶│  Annotator  │──────▶│  Renderer   │
 │  .py files  │ JSON  │  LLM calls  │ JSON  │  Diagrams   │
-│             │       │  + cache    │       │  (Mermaid)  │
+│             │       │  + cache    │       │  Mermaid /  │
+│             │       │             │       │  PlantUML   │
 └─────────────┘       └─────────────┘       └─────────────┘
     ↓                      ↓                      ↓
-structure.json        annotations.json       *.mmd files
+structure.json        annotations.json       *.mmd / *.puml files
 calls.json
 ```
 
@@ -130,7 +131,7 @@ pycodegraph annotate --input <json_dir> [options]
 
 ### `pycodegraph render`
 
-Renders Mermaid or PlantUML diagrams from JSON files.
+Renders Mermaid or PlantUML diagrams from the JSON files. It reads only `structure.json`, `calls.json` and (optionally) `annotations.json`; the analyzed `.py` files are never touched.
 
 ```bash
 pycodegraph render --input <json_dir> [options]
@@ -138,15 +139,26 @@ pycodegraph render --input <json_dir> [options]
 
 **Options:**
 - `--input`: Directory containing JSON files (required)
-- `--format`: Output format (`mermaid`, `plantuml`; default: `mermaid`)
+- `--format`: Output format (`mermaid` or `plantuml`; default: `mermaid`)
 - `--diagram`: Diagram type (`class`, `sequence`, `all`; default: `all`)
-- `--entry`: Entry point for sequence diagram (fully qualified name, e.g., `app.main.run`)
-- `--depth`: Maximum depth for sequence diagram (default: 3)
-- `--output`: Output file path (default: stdout)
+- `--entry`: Entry point for the sequence diagram: a function id such as `app.main.run`, or an unambiguous suffix such as `Order.total`
+- `--depth`: Maximum call depth of the sequence diagram (default: 3; the entry's own calls are depth 1)
+- `--participants`: Sequence lifelines are `class` (methods) or `module` (default: `class`; plain functions always use their module)
+- `--summaries`: Add the LLM summaries from `annotations.json` as notes in the sequence diagram
+- `--include-builtins` / `--include-unresolved`: Show calls to builtins / calls that could not be resolved (hidden by default)
+- `--output`: Output file, or a directory with `--diagram all` (default: stdout)
 - `--verbose`: Enable verbose logging
 
+`--diagram sequence` requires `--entry`. `--diagram all` without `--entry` renders only the class diagram and prints a warning.
+
 **Output:**
-- `.mmd` files (Mermaid) or `.puml` files (PlantUML)
+- stdout, or `.mmd` (Mermaid) / `.puml` (PlantUML) files. With `--diagram all --output DIR` the files are `class.<ext>` and `sequence_<entry id>.<ext>`.
+
+**What the diagrams contain:**
+- Class diagram: attributes and methods with types, visibility (`+`, `#`, `-`), static methods, inheritance, composition (`self.x = Foo()` in `__init__`) and association (a type hint naming a project class). A class gets a note when `annotations.json` has an entry for its id.
+- Sequence diagram: calls in evaluation order, with `alt`/`else`, `opt` and `loop` blocks taken from the control flow (`try` arms become `alt` branches, `with` is inline). Recursive calls are marked `...recursive` and not expanded again. Instantiating a class expands its `__init__`.
+
+Both formats are produced from the same diagram model, so they contain the same content. PlantUML files are plain `@startuml` ... `@enduml` text; render them with `plantuml` (for example `java -jar plantuml.jar -tsvg -charset UTF-8 class.puml`).
 
 ## JSON Format
 
@@ -285,10 +297,12 @@ src/pycodegraph/
     annotate.py
     providers/              # LLM provider implementations
   renderer/                 # Stage 3: Generate diagrams
-    loader.py
-    class_diagram.py
-    sequence_diagram.py
-    mermaid.py
+    loader.py               # JSON files -> indexed RenderInput
+    diagram_model.py        # format-independent diagram model
+    class_diagram.py        # builder: class diagram
+    sequence_diagram.py     # builder: sequence diagram
+    mermaid.py              # Mermaid emitter and escaping
+    plantuml.py             # PlantUML emitter and escaping
 schema/                     # Generated JSON schemas
 tests/                      # Test suite
   sample_project/           # Reference test project

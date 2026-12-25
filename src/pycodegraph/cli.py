@@ -5,6 +5,9 @@ import pathlib
 
 import click
 
+from pycodegraph.renderer import EMITTERS
+from pycodegraph.renderer import render as render_diagrams
+
 
 @click.group()
 @click.version_option()
@@ -151,25 +154,67 @@ def annotate(input_dir: str, provider: str, model: str | None, base_url: str | N
 @main.command()
 @click.option("--input", "input_dir", required=True, type=click.Path(exists=True),
               help="Input directory containing JSON files")
-@click.option("--format", type=click.Choice(["mermaid", "plantuml"]), default="mermaid",
+@click.option("--format", "fmt", type=click.Choice(sorted(EMITTERS)), default="mermaid",
               help="Output format (default: mermaid)")
 @click.option("--diagram", type=click.Choice(["class", "sequence", "all"]), default="all",
               help="Diagram type to generate (default: all)")
-@click.option("--entry", help="Entry point for sequence diagram (fully qualified name)")
-@click.option("--depth", type=int, default=3, help="Maximum depth for sequence diagram (default: 3)")
-@click.option("--output", type=click.Path(), help="Output file (default: stdout)")
+@click.option("--entry", help="Entry point for the sequence diagram (function id such as pkg.mod.Class.method)")
+@click.option("--depth", type=click.IntRange(min=1), default=3,
+              help="Maximum call depth in the sequence diagram (default: 3)")
+@click.option("--participants", type=click.Choice(["class", "module"]), default="class",
+              help="What a sequence lifeline stands for (default: class)")
+@click.option("--summaries", is_flag=True, help="Add summaries from annotations.json as notes in the sequence diagram")
+@click.option("--include-builtins", is_flag=True, help="Show calls of Python builtins in the sequence diagram")
+@click.option("--include-unresolved", is_flag=True, help="Show unresolved calls in the sequence diagram")
+@click.option("--output", type=click.Path(),
+              help="Output file, or directory with --diagram all (default: stdout)")
 @click.option("--verbose", is_flag=True, help="Enable verbose logging")
-def render(input_dir: str, format: str, diagram: str, entry: str | None,
-           depth: int, output: str | None, verbose: bool) -> None:
-    """Render Mermaid or PlantUML diagrams from JSON files."""
-    click.echo(f"Rendering {diagram} diagram(s) from {input_dir}...")
-    if verbose:
-        click.echo(f"Format: {format}, Entry: {entry}, Depth: {depth}")
-    # TODO: Implement renderer
-    if output:
-        click.echo(f"Diagram written to {output}")
+def render(input_dir: str, fmt: str, diagram: str, entry: str | None, depth: int, participants: str,
+           summaries: bool, include_builtins: bool, include_unresolved: bool,
+           output: str | None, verbose: bool) -> None:
+    """Render diagrams from structure.json, calls.json and (optionally) annotations.json."""
+    import logging
+
+    logging.basicConfig(level=logging.DEBUG if verbose else logging.WARNING)
+
+    if diagram == "sequence" and not entry:
+        raise click.UsageError("--entry is required for --diagram sequence")
+    if diagram == "all" and not entry:
+        click.secho("Warning: no --entry given, skipping the sequence diagram", fg="yellow", err=True)
+
+    try:
+        rendered = render_diagrams(
+            input_dir,
+            format=fmt,
+            diagram=diagram,
+            entry=entry,
+            depth=depth,
+            participants=participants,
+            summaries=summaries,
+            include_builtins=include_builtins,
+            include_unresolved=include_unresolved,
+        )
+    except (FileNotFoundError, ValueError) as e:
+        click.secho(f"Error during rendering: {e}", fg="red", err=True)
+        if verbose:
+            import traceback
+            traceback.print_exc()
+        raise click.Abort() from e
+
+    if output is None:
+        click.echo("\n".join(item.text for item in rendered), nl=False)
+        return
+
+    out_path = pathlib.Path(output)
+    if diagram == "all":
+        out_path.mkdir(parents=True, exist_ok=True)
+        for item in rendered:
+            (out_path / item.name).write_text(item.text, encoding="utf-8")
+            click.echo(f"Written to: {out_path / item.name}", err=True)
     else:
-        click.echo("# Diagram would be output here")
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        out_path.write_text(rendered[0].text, encoding="utf-8")
+        click.echo(f"Written to: {out_path}", err=True)
 
 
 @main.command()
